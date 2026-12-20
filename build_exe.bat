@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-echo 正在使用 PyInstaller 精简打包 PhotoCull 独立桌面程序...
-python -m PyInstaller --noconfirm --clean --windowed --onedir ^
+echo 正在使用 PyInstaller 打包单文件独立版 PhotoCull.exe...
+python -m PyInstaller --noconfirm --clean --windowed --onefile ^
     --name "PhotoCull" ^
     --collect-all rawpy ^
     --hidden-import exifread ^
@@ -11,6 +11,8 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir ^
     --exclude-module scipy ^
     --exclude-module pandas ^
     --exclude-module matplotlib ^
+    --exclude-module skimage ^
+    --exclude-module pygame ^
     --exclude-module torch ^
     --exclude-module tensorflow ^
     --exclude-module sklearn ^
@@ -33,5 +35,5 @@ if errorlevel 1 (
     exit /b 1
 )
 echo.
-echo 打包完成！可执行文件位于：dist\PhotoCull\PhotoCull.exe
+echo 打包完成！单文件可执行程序位于：dist\PhotoCull.exe
 pause

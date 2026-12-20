@@ -89,7 +89,7 @@ python main.py
 pip install pyinstaller
 .\build_exe.bat
 ```
-打包完成后即可直接运行 `dist\PhotoCull\PhotoCull.exe`，无需在目标电脑上配置 Python 环境（数据与配置会自动保存在 `PhotoCull.exe` 同级的 `data/` 目录中，绿色便携）。
+打包完成后即可直接将单文件 **`dist\PhotoCull.exe`** 发给他人双击运行，无需配置 Python 环境（配置与数据库会自动保存在 `PhotoCull.exe` 同级的 `data/` 目录中，绿色便携）。
 
 ---
 
