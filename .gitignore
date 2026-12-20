@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Local user runtime data (ratings DB, personal config/folder paths)
+data/
+
+# PyInstaller build artifacts (reproducible via build_exe.bat)
+build/
+dist/
+*.spec.bak
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
