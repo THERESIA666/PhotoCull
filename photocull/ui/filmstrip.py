@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QListView, QStyledItemDelegate, QStyle, QStyleOptionViewItem
+from PyQt6.QtGui import QColor, QContextMenuEvent, QFont, QImage, QPainter, QPen, QPixmap
+from PyQt6.QtWidgets import QListView, QMenu, QStyledItemDelegate, QStyle, QStyleOptionViewItem
 
 from ..image_engine import ImageEngine
 from ..models import PhotoItem
@@ -201,10 +201,60 @@ class PhotoThumbDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+def _show_thumb_context_menu(view: QListView, event: QContextMenuEvent) -> None:
+    idx = view.indexAt(event.pos())
+    if not idx.isValid():
+        return
+    row = idx.row()
+    menu = QMenu(view)
+    menu.setStyleSheet(
+        """
+        QMenu {
+            background-color: #22252c;
+            border: 1px solid #3c4252;
+            padding: 4px;
+            color: #e4e6eb;
+        }
+        QMenu::item {
+            padding: 6px 18px;
+            border-radius: 4px;
+        }
+        QMenu::item:selected {
+            background-color: #3b7cff;
+            color: #ffffff;
+        }
+        """
+    )
+    act_copy = menu.addAction("复制此照片全部调整参数")
+    act_copy_sel = menu.addAction("选择性复制调整参数...")
+    menu.addSeparator()
+    act_paste = menu.addAction("粘贴参数到此照片")
+    act_batch = menu.addAction("将参数应用到其他多张照片...")
+    menu.addSeparator()
+    act_reset = menu.addAction("重置此照片全部调色")
+
+    chosen = menu.exec(event.globalPos())
+    if chosen is act_copy:
+        view.copy_edits_for_row.emit(row)
+    elif chosen is act_copy_sel:
+        view.copy_edits_selective_for_row.emit(row)
+    elif chosen is act_paste:
+        view.paste_edits_for_row.emit(row)
+    elif chosen is act_batch:
+        view.batch_apply_edits_requested.emit()
+    elif chosen is act_reset:
+        view.reset_edits_for_row.emit(row)
+
+
 class PhotoFilmstripView(QListView):
     """Horizontal bottom filmstrip for fast browsing."""
 
     photo_selected = pyqtSignal(int)
+    copy_edits_for_row = pyqtSignal(int)
+    copy_edits_selective_for_row = pyqtSignal(int)
+    paste_edits_for_row = pyqtSignal(int)
+    batch_apply_edits_requested = pyqtSignal()
+    reset_edits_for_row = pyqtSignal(int)
 
     def __init__(self, model: PhotoListModel, parent=None) -> None:
         super().__init__(parent)
@@ -225,6 +275,9 @@ class PhotoFilmstripView(QListView):
         self.setItemDelegate(self._delegate)
         self.clicked.connect(lambda idx: self.photo_selected.emit(idx.row()))
 
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        _show_thumb_context_menu(self, event)
+
     def select_row(self, row: int) -> None:
         if row < 0 or row >= self.model().rowCount():
             self.clearSelection()
@@ -239,6 +292,11 @@ class PhotoGridView(QListView):
 
     photo_selected = pyqtSignal(int)
     photo_activated = pyqtSignal(int)  # Double-click -> jump to Loupe view
+    copy_edits_for_row = pyqtSignal(int)
+    copy_edits_selective_for_row = pyqtSignal(int)
+    paste_edits_for_row = pyqtSignal(int)
+    batch_apply_edits_requested = pyqtSignal()
+    reset_edits_for_row = pyqtSignal(int)
 
     def __init__(self, model: PhotoListModel, parent=None) -> None:
         super().__init__(parent)
@@ -259,6 +317,9 @@ class PhotoGridView(QListView):
         self.setItemDelegate(self._delegate)
         self.clicked.connect(lambda idx: self.photo_selected.emit(idx.row()))
         self.doubleClicked.connect(lambda idx: self.photo_activated.emit(idx.row()))
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        _show_thumb_context_menu(self, event)
 
     def select_row(self, row: int) -> None:
         if row < 0 or row >= self.model().rowCount():

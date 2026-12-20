@@ -30,11 +30,19 @@ from photocull.develop_engine import (
     render_develop_pipeline,
     render_mask_overlay_qimage,
 )
-from photocull.edit_models import BrushStroke, EditParams, LocalAdjustments, MaskLayer, builtin_presets
+from photocull.edit_models import (
+    BrushStroke,
+    EditParams,
+    LocalAdjustments,
+    MaskLayer,
+    builtin_presets,
+    default_copy_categories,
+)
 from photocull.file_ops import execute_transfer, undo_transfer_records
 from photocull.image_engine import extract_exif, load_photo_sync
 from photocull.models import FilterState, PhotoItem
 from photocull.theme import DARKROOM_QSS
+from photocull.ui.copy_edits_dialog import ApplyEditsDialog, CopySettingsDialog
 from photocull.ui.main_window import MainWindow
 from photocull.ui.settings_dialog import SettingsDialog
 
@@ -301,6 +309,94 @@ class TestPhotoCullCore(unittest.TestCase):
             shot_path.parent.mkdir(parents=True, exist_ok=True)
             win.grab().save(str(shot_path))
             self.assertTrue(shot_path.exists())
+            win.close()
+            win.engine._photo_pool.waitForDone(3000)
+            win.engine._thumb_pool.waitForDone(3000)
+            win._proxy_pool.waitForDone(3000)
+
+    def test_copy_paste_selective_and_batch_apply(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p1 = root / "IMG_01.JPG"
+            p2 = root / "IMG_02.JPG"
+            p3 = root / "IMG_03.JPG"
+            create_sample_jpg(p1, size=(600, 400))
+            create_sample_jpg(p2, size=(600, 400))
+            create_sample_jpg(p3, size=(600, 400))
+
+            # Verify selective merge preserves unselected categories (e.g. crop)
+            src_ep = EditParams(exposure=1.2, temp=18.0, contrast=25.0)
+            src_ep.masks = [MaskLayer(name="sky", kind="linear", adjust=LocalAdjustments(exposure=-0.5))]
+            src_ep.crop.enabled = True
+            src_ep.crop.left = 0.2
+
+            dst_ep = EditParams(exposure=-0.5)
+            dst_ep.crop.enabled = True
+            dst_ep.crop.left = 0.05
+
+            cats_no_crop = default_copy_categories(include_crop=False)
+            merged = dst_ep.apply_selected_from(src_ep, cats_no_crop)
+            self.assertAlmostEqual(merged.exposure, 1.2, places=3)
+            self.assertAlmostEqual(merged.temp, 18.0, places=3)
+            self.assertEqual(len(merged.masks), 1)
+            self.assertAlmostEqual(merged.crop.left, 0.05, places=3)  # Target crop preserved!
+
+            # Full MainWindow copy -> paste -> batch apply -> undo workflow
+            db = MetadataDB(root / "cp.db")
+            db.set_edit(str(p1), src_ep)
+            cfg = AppConfig()
+            cfg.opened_folders = []
+            win = MainWindow(config=cfg, db=db)
+            win.add_folders([str(root)])
+            self.app.processEvents()
+
+            # Copy all edits from IMG_01
+            self.assertFalse(win._btn_tb_paste.isEnabled())
+            win.copy_current_edits(selective=False)
+            self.assertTrue(win._btn_tb_paste.isEnabled())
+            self.assertEqual(win._copied_source_name, "IMG_01.JPG")
+
+            # Navigate to IMG_02 and paste
+            win.next_photo()
+            win.paste_edits_to_current()
+            ep2 = db.get_edit(str(p2))
+            self.assertIsNotNone(ep2)
+            self.assertAlmostEqual(ep2.exposure, 1.2, places=3)
+            self.assertEqual(len(ep2.masks), 1)
+            self.assertTrue(win.current_item().has_edits)
+
+            # Verify dialogs initialize cleanly
+            cdlg = CopySettingsDialog("IMG_01.JPG", parent=win)
+            self.assertTrue(cdlg.selected_categories()["tone"])
+            cdlg.close()
+
+            adlg = ApplyEditsDialog(
+                "IMG_01.JPG",
+                str(p1),
+                win._copied_edits,
+                cats_no_crop,
+                win._filtered_items,
+                parent=win,
+            )
+            # Default checks all photos except source (IMG_02 and IMG_03)
+            self.assertEqual(len(adlg.selected_items()), 2)
+            adlg.close()
+
+            # Batch apply to IMG_03 and verify undo
+            win.apply_edits_to_items(
+                [win._filtered_items[2]],
+                win._copied_edits,
+                cats_no_crop,
+                description="批量应用测试",
+            )
+            ep3 = db.get_edit(str(p3))
+            self.assertIsNotNone(ep3)
+            self.assertAlmostEqual(ep3.exposure, 1.2, places=3)
+            self.assertFalse(ep3.crop.enabled)
+
+            win.undo_last_action()
+            self.assertIsNone(db.get_edit(str(p3)))
+
             win.close()
             win.engine._photo_pool.waitForDone(3000)
             win.engine._thumb_pool.waitForDone(3000)

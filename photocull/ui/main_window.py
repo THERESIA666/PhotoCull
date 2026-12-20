@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..config import AppConfig, BUILTIN_SHORTCUTS, TargetFolderSlot
 from ..database import MetadataDB, normalize_path, write_xmp_sidecar
 from ..develop_engine import (
@@ -37,7 +38,7 @@ from ..develop_engine import (
     render_mask_overlay_qimage,
     uint8_rgb_to_qimage,
 )
-from ..edit_models import EditParams, MaskLayer
+from ..edit_models import EditParams, MaskLayer, default_copy_categories
 from ..file_ops import UndoEntry, execute_transfer, undo_transfer_records
 from ..image_engine import ImageEngine, LoadedPhoto, compute_histogram_and_clipping
 from ..models import (
@@ -47,6 +48,7 @@ from ..models import (
     SUPPORTED_JPG_EXTS,
     SUPPORTED_RAW_EXTS,
 )
+from .copy_edits_dialog import ApplyEditsDialog, CopySettingsDialog
 from .exif_panel import ExifPanel
 from .export_dialog import ExportDialog
 from .filmstrip import PhotoFilmstripView, PhotoGridView, PhotoListModel
@@ -80,7 +82,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self, config: Optional[AppConfig] = None, db: Optional[MetadataDB] = None) -> None:
         super().__init__()
-        self.setWindowTitle("PhotoCull 选片与调色助手")
+        self.setWindowTitle(f"PhotoCull v{__version__} 选片与调色助手")
         self.resize(1500, 900)
         self.setMinimumSize(1080, 700)
 
@@ -106,6 +108,9 @@ class MainWindow(QMainWindow):
         self._current_edits: EditParams = EditParams()
         self._last_saved_edit_json: str = ""
         self._copied_edits: Optional[EditParams] = None
+        self._copied_source_name: str = ""
+        self._copied_source_path: str = ""
+        self._copied_categories: Dict[str, bool] = default_copy_categories(True)
         self._active_mask: Optional[MaskLayer] = None
         self._show_mask_overlay: bool = False
         self._before_only: bool = False
@@ -214,6 +219,19 @@ class MainWindow(QMainWindow):
         self._btn_dev_mode.clicked.connect(self._toggle_develop_panel)
         tl.addWidget(self._btn_dev_mode)
 
+        self._btn_tb_copy = QPushButton("复制参数")
+        self._btn_tb_copy.setStyleSheet("padding: 4px 8px; min-width: 0px;")
+        self._btn_tb_copy.setToolTip("复制当前照片的全部调整参数 (Ctrl+Shift+C)")
+        self._btn_tb_copy.clicked.connect(lambda: self.copy_current_edits(selective=False))
+        tl.addWidget(self._btn_tb_copy)
+
+        self._btn_tb_paste = QPushButton("粘贴参数")
+        self._btn_tb_paste.setStyleSheet("padding: 4px 8px; min-width: 0px;")
+        self._btn_tb_paste.setToolTip("将已复制的参数粘贴到当前照片 (Ctrl+Shift+V)")
+        self._btn_tb_paste.setEnabled(False)
+        self._btn_tb_paste.clicked.connect(lambda: self.paste_edits_to_current())
+        tl.addWidget(self._btn_tb_paste)
+
         tl.addStretch()
 
         self._btn_transfer_mode = QPushButton("分拣模式：复制")
@@ -271,6 +289,11 @@ class MainWindow(QMainWindow):
         self.grid_view = PhotoGridView(self.photo_model, self)
         self.grid_view.photo_selected.connect(self.select_index)
         self.grid_view.photo_activated.connect(self._on_grid_double_clicked)
+        self.grid_view.copy_edits_for_row.connect(lambda r: self._copy_edits_by_row(r, False))
+        self.grid_view.copy_edits_selective_for_row.connect(lambda r: self._copy_edits_by_row(r, True))
+        self.grid_view.paste_edits_for_row.connect(self._paste_edits_by_row)
+        self.grid_view.batch_apply_edits_requested.connect(self.open_batch_apply_edits_dialog)
+        self.grid_view.reset_edits_for_row.connect(self._reset_edits_by_row)
 
         self.view_stack.addWidget(self.canvas)
         self.view_stack.addWidget(self.grid_view)
@@ -278,6 +301,11 @@ class MainWindow(QMainWindow):
 
         self.filmstrip = PhotoFilmstripView(self.photo_model, self)
         self.filmstrip.photo_selected.connect(self.select_index)
+        self.filmstrip.copy_edits_for_row.connect(lambda r: self._copy_edits_by_row(r, False))
+        self.filmstrip.copy_edits_selective_for_row.connect(lambda r: self._copy_edits_by_row(r, True))
+        self.filmstrip.paste_edits_for_row.connect(self._paste_edits_by_row)
+        self.filmstrip.batch_apply_edits_requested.connect(self.open_batch_apply_edits_dialog)
+        self.filmstrip.reset_edits_for_row.connect(self._reset_edits_by_row)
         self.filmstrip.setVisible(self.config.filmstrip_visible)
         center_v.addWidget(self.filmstrip, 0)
 
@@ -302,9 +330,10 @@ class MainWindow(QMainWindow):
         dev.crop_mode_toggled.connect(self._on_crop_mode_toggled)
         dev.before_after_toggled.connect(self._set_before_after)
         dev.split_compare_toggled.connect(self._set_split_compare)
-        dev.copy_edits_requested.connect(self.copy_current_edits)
-        dev.paste_edits_requested.connect(self.paste_edits_to_current)
-        dev.batch_paste_edits_requested.connect(self.batch_sync_edits_to_filtered)
+        dev.copy_edits_requested.connect(lambda: self.copy_current_edits(selective=False))
+        dev.copy_edits_selective_requested.connect(lambda: self.copy_current_edits(selective=True))
+        dev.paste_edits_requested.connect(lambda: self.paste_edits_to_current())
+        dev.batch_paste_edits_requested.connect(self.open_batch_apply_edits_dialog)
         dev.export_requested.connect(self.open_export_dialog)
         dev.save_user_preset_requested.connect(self._save_user_preset)
         dev.delete_user_preset_requested.connect(self._delete_user_preset)
@@ -364,8 +393,10 @@ class MainWindow(QMainWindow):
             "toggle_before_after": lambda: self._set_before_after(not self._before_only),
             "toggle_split_compare": lambda: self._set_split_compare(not self._split_compare),
             "toggle_mask_overlay": lambda: self._set_mask_overlay(not self._show_mask_overlay),
-            "copy_edits": self.copy_current_edits,
-            "paste_edits": self.paste_edits_to_current,
+            "copy_edits": lambda: self.copy_current_edits(selective=False),
+            "copy_edits_selective": lambda: self.copy_current_edits(selective=True),
+            "paste_edits": lambda: self.paste_edits_to_current(),
+            "batch_apply_edits": self.open_batch_apply_edits_dialog,
             "export_photo": self.open_export_dialog,
         }
 
@@ -981,61 +1012,191 @@ class MainWindow(QMainWindow):
         self.exif_panel.develop_panel.set_compare_states(self._before_only, self._split_compare)
         self.canvas.set_compare_mode(self._before_only, self._split_compare)
 
-    def copy_current_edits(self) -> None:
-        if self.current_item() is None:
-            return
-        self._copied_edits = self._current_edits.clone()
-        self.canvas.show_toast("已复制当前照片调色与蒙版参数", "#3b7cff", 1600)
+    def _get_item_edits(self, item: PhotoItem) -> EditParams:
+        cur = self.current_item()
+        if cur is not None and cur.primary_path == item.primary_path:
+            return self._current_edits.clone()
+        ep = self.db.get_edit(item.primary_path)
+        if ep is None and item.companion_path:
+            ep = self.db.get_edit(item.companion_path)
+        return ep if ep is not None else EditParams()
 
-    def paste_edits_to_current(self) -> None:
-        if self.current_item() is None:
-            return
+    def _update_clipboard_ui(self) -> None:
         if self._copied_edits is None:
-            self.canvas.show_toast("剪贴板中没有已复制的调色参数", "#7c8596", 1600)
-            return
-        self._current_edits = self._copied_edits.clone()
-        self.exif_panel.develop_panel.set_edit_params(self._current_edits)
-        self._on_edits_committed(self._current_edits)
-        self.canvas.show_toast("已粘贴调色参数到当前照片", "#2ecc71", 1600)
+            self._btn_tb_paste.setEnabled(False)
+            self._btn_tb_paste.setToolTip("请先点击「复制参数」复制某张照片的调整")
+            self.exif_panel.develop_panel.set_clipboard_status(None, 0)
+        else:
+            cnt = sum(1 for v in self._copied_categories.values() if v)
+            self._btn_tb_paste.setEnabled(True)
+            self._btn_tb_paste.setToolTip(
+                f"粘贴来自「{self._copied_source_name}」的 {cnt} 项调整参数到当前照片 (Ctrl+Shift+V)"
+            )
+            self.exif_panel.develop_panel.set_clipboard_status(self._copied_source_name, cnt)
 
-    def batch_sync_edits_to_filtered(self) -> None:
-        if not self._filtered_items:
+    def copy_current_edits(
+        self, selective: bool = False, source_item: Optional[PhotoItem] = None
+    ) -> None:
+        item = source_item or self.current_item()
+        if item is None:
             return
-        reply = QMessageBox.question(
-            self,
-            "批量同步调色参数",
-            f"确定要将当前照片的调色参数（含曝光、色彩、曲线、HSL与蒙版）同步应用到当前筛选出的全部 {len(self._filtered_items)} 张照片吗？",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+        ep = self._get_item_edits(item)
+
+        if selective:
+            dlg = CopySettingsDialog(
+                source_name=item.filename,
+                initial_categories=self._copied_categories,
+                parent=self,
+            )
+            if dlg.exec() != CopySettingsDialog.DialogCode.Accepted:
+                return
+            cats = dlg.selected_categories()
+            if not any(cats.values()):
+                self.canvas.show_toast("未勾选任何参数类别，已取消复制", "#7c8596", 1600)
+                return
+            self._copied_categories = cats
+        else:
+            self._copied_categories = default_copy_categories(True)
+
+        self._copied_edits = ep.clone()
+        self._copied_source_name = item.filename
+        self._copied_source_path = item.primary_path
+        self._update_clipboard_ui()
+
+        cnt = sum(1 for v in self._copied_categories.values() if v)
+        self.canvas.show_toast(
+            f"已复制「{item.filename}」的 {cnt} 类调整参数", "#3b7cff", 1800
         )
-        if reply != QMessageBox.StandardButton.Yes:
-            return
 
-        template = self._current_edits.clone()
-        new_json = "" if template.is_identity() else template.to_json()
-        changes = []
-        for it in self._filtered_items:
-            old_ep = self.db.get_edit(it.primary_path)
-            old_json = "" if (old_ep is None or old_ep.is_identity()) else old_ep.to_json()
+    def apply_edits_to_items(
+        self,
+        items: List[PhotoItem],
+        source_params: EditParams,
+        categories: Dict[str, bool],
+        description: Optional[str] = None,
+    ) -> int:
+        """Apply selected categories from `source_params` onto one or more PhotoItems with full Undo."""
+        if not items or not any(categories.values()):
+            return 0
+
+        changes: List[Tuple[str, str, str]] = []
+        cur = self.current_item()
+        cur_updated_ep: Optional[EditParams] = None
+
+        for it in items:
+            old_ep = self._get_item_edits(it)
+            old_json = "" if old_ep.is_identity() else old_ep.to_json()
+            merged = old_ep.apply_selected_from(source_params, categories)
+            new_json = "" if merged.is_identity() else merged.to_json()
+            if new_json == old_json:
+                continue
+
             for p in it.all_paths:
-                self.db.set_edit(p, template)
+                self.db.set_edit(p, merged)
                 changes.append((p, old_json, new_json))
                 if self.config.auto_sync_xmp:
                     try:
-                        write_xmp_sidecar(p, it.rating, it.favorite, edits=template)
+                        write_xmp_sidecar(p, it.rating, it.favorite, edits=merged)
                     except Exception:
                         pass
+
             it.has_edits = bool(new_json)
             self.photo_model.notify_item_changed(it.primary_path)
+            if cur is not None and cur.primary_path == it.primary_path:
+                cur_updated_ep = merged
 
-        self._push_undo(
-            UndoEntry(
-                kind="edit",
-                description=f"批量同步调色到 {len(self._filtered_items)} 张照片",
-                edit_changes=changes,
+        if cur_updated_ep is not None and cur is not None:
+            self._current_edits = cur_updated_ep
+            self._last_saved_edit_json = (
+                "" if cur_updated_ep.is_identity() else cur_updated_ep.to_json()
             )
+            self.exif_panel.develop_panel.set_edit_params(self._current_edits)
+            self.canvas.update_item_meta(cur)
+            self._update_status_bar()
+            self._ensure_proxy_for_current()
+
+        if changes:
+            desc = description or f"粘贴调整参数到 {len(items)} 张照片"
+            self._push_undo(UndoEntry(kind="edit", description=desc, edit_changes=changes))
+
+        return len(items)
+
+    def paste_edits_to_current(self, target_item: Optional[PhotoItem] = None) -> None:
+        item = target_item or self.current_item()
+        if item is None:
+            return
+        if self._copied_edits is None:
+            self.canvas.show_toast("剪贴板为空，请先点击「复制参数」", "#7c8596", 1700)
+            return
+
+        self.apply_edits_to_items(
+            [item],
+            self._copied_edits,
+            self._copied_categories,
+            description=f"粘贴参数到 {item.filename}",
         )
-        self.canvas.show_toast(f"已同步调色参数到 {len(self._filtered_items)} 张照片", "#2ecc71", 2200)
+        self.canvas.show_toast(
+            f"已将「{self._copied_source_name}」的调整参数应用到 {item.filename}", "#2ecc71", 1800
+        )
+
+    def open_batch_apply_edits_dialog(self) -> None:
+        if not self._filtered_items:
+            return
+        # If clipboard is empty, automatically copy from current photo so 1-click works smoothly
+        if self._copied_edits is None:
+            cur = self.current_item()
+            if cur is None:
+                return
+            self.copy_current_edits(selective=False, source_item=cur)
+        assert self._copied_edits is not None
+
+        dlg = ApplyEditsDialog(
+            source_name=self._copied_source_name,
+            source_path=self._copied_source_path,
+            copied_params=self._copied_edits,
+            copied_categories=self._copied_categories,
+            candidate_items=self._filtered_items,
+            parent=self,
+        )
+        if dlg.exec() != ApplyEditsDialog.DialogCode.Accepted:
+            return
+
+        targets = dlg.selected_items()
+        cats = dlg.selected_categories()
+        if not targets or not any(cats.values()):
+            return
+
+        self.apply_edits_to_items(
+            targets,
+            self._copied_edits,
+            cats,
+            description=f"批量应用「{self._copied_source_name}」参数到 {len(targets)} 张照片",
+        )
+        self.canvas.show_toast(
+            f"已将调整参数批量应用到 {len(targets)} 张照片（支持 Ctrl+Z 撤销）", "#2ecc71", 2400
+        )
+
+    def _copy_edits_by_row(self, row: int, selective: bool) -> None:
+        it = self.photo_model.item_at(row)
+        if it is not None:
+            self.copy_current_edits(selective=selective, source_item=it)
+
+    def _paste_edits_by_row(self, row: int) -> None:
+        it = self.photo_model.item_at(row)
+        if it is not None:
+            self.paste_edits_to_current(target_item=it)
+
+    def _reset_edits_by_row(self, row: int) -> None:
+        it = self.photo_model.item_at(row)
+        if it is None:
+            return
+        self.apply_edits_to_items(
+            [it],
+            EditParams(),
+            default_copy_categories(True),
+            description=f"重置 {it.filename} 全部调色",
+        )
+        self.canvas.show_toast(f"已重置 {it.filename} 的全部调整参数", "#7c8596", 1600)
 
     def _save_user_preset(self, name: str) -> None:
         self.db.save_preset(name, self._current_edits)

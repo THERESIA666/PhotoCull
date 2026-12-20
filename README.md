@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-v1.1-2ecc71" alt="Version v1.1"/>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python"/>
   <img src="https://img.shields.io/badge/GUI-PyQt6-41CD52?logo=qt&logoColor=white" alt="PyQt6"/>
   <img src="https://img.shields.io/badge/RAW-LibRaw%20(rawpy)-E67E22" alt="LibRaw"/>
@@ -64,7 +65,11 @@
   - **画笔蒙版**：分辨率无关矢量笔触，支持大小/羽化/流量/橡皮擦/撤一笔
   - **亮度范围蒙版**：按明暗区间精准选中高光/中间调/暗部
   - **颜色范围蒙版**：画布吸管取色 + 容差与羽化调节
-- **裁剪、对比、预设与全分辨率导出**：支持自由/固定画幅交互式裁剪框（带三分线）、角度拉直、一键原图对比（`\`）、左右拖拽分屏对比（`Shift+\`）、参数复制粘贴（`Ctrl+Shift+C` / `V`）、内置与自定义预设、以及单张/批量全分辨率导出为 JPG/PNG（`Ctrl+Shift+E`）。
+- **裁剪、对比、复制/粘贴参数、预设与全分辨率导出**：
+  - 自由/固定画幅交互裁剪框（带三分线）与角度拉直；
+  - 一键原图对比（`\`）、左右拖拽分屏对比（`Shift+\`）；
+  - **一键复制/粘贴与批量应用参数（v1.1 强化）**：支持顶部工具栏、调色面板与胶片条/网格**右键菜单**快速复制某张照片的全部调整参数（`Ctrl+Shift+C`）或**选择性复制**指定类别（`Ctrl+Alt+C`，如复制曝光/色彩/曲线/HSL/蒙版但保留目标原裁剪），并一键粘贴到当前照片（`Ctrl+Shift+V`）或弹窗勾选多张照片批量套用（`Ctrl+Alt+V`），全流程支持 `Ctrl+Z` 撤销；
+  - 内置与自定义预设保存/管理，以及单张/批量全分辨率导出为 JPG/PNG（`Ctrl+Shift+E`）。
 
 ---
 
@@ -107,7 +112,8 @@ pip install pyinstaller
 | **分拣操作** | 目标槽位 1–3 / 切换全局复制与移动 | `Ctrl+1`–`3` / `M` |
 | **分拣操作** | RAW+JPG 配对切换 / 撤销 / 设置 / 资源管理器定位 | `Shift+P` / `Ctrl+Z` / `Ctrl+,` / `Ctrl+E` |
 | **调色蒙版** | 切换调色面板 / 原图对比 / 左右分屏对比 | `E` / `\` / `Shift+\` |
-| **调色蒙版** | 蒙版红膜预览 / 复制调色 / 粘贴调色 / 导出成片 | `O` / `Ctrl+Shift+C` / `Ctrl+Shift+V` / `Ctrl+Shift+E` |
+| **调色蒙版** | 蒙版红膜预览 / 复制全部参数 / 选择性复制 | `O` / `Ctrl+Shift+C` / `Ctrl+Alt+C` |
+| **调色蒙版** | 粘贴参数到当前图 / 批量应用到其他照片 / 导出成片 | `Ctrl+Shift+V` / `Ctrl+Alt+V` / `Ctrl+Shift+E` |
 
 ---
 
@@ -138,11 +144,24 @@ PhotoCull/
 │       ├── tone_curve_widget.py    # 交互式单调样条色调曲线控件
 │       ├── histogram_widget.py     # RGB / 亮度 / 分色实时直方图控件
 │       ├── key_recorder.py         # 单键/组合键/禁用录制控件
+│       ├── copy_edits_dialog.py    # 选择性复制参数与多图批量应用对话框
 │       ├── settings_dialog.py      # 设置与快捷键自定义窗口
 │       └── export_dialog.py        # 单张与批量全分辨率成片导出窗口
 └── tests/
     └── test_core.py                # 自动化单元测试与 UI 集成验证套件
 ```
+
+## 版本更新日志
+
+### v1.1
+- **新增「复制参数 / 选择性复制 / 粘贴参数 / 批量应用到其他照片」完整工作流**：
+  - 支持在顶部工具栏、调色面板及底部胶片条/网格缩略图右键菜单中一键复制某张照片的全部调整参数（曝光、白平衡、质感、细节、色调曲线、HSL、局部蒙版、裁剪）并快速粘贴到其他照片；
+  - 新增 **选择性复制对话框（`Ctrl+Alt+C`）**：可按 8 大类别自由勾选（例如一键「不含裁剪」复制，避免横竖图裁剪冲突）；
+  - 新增 **批量应用到其他照片对话框（`Ctrl+Alt+V`）**：支持勾选任意多张照片（含全选、除源图外全选、仅收藏快捷筛选）并同步勾选要应用的调整类别，支持 `Ctrl+Z` 整批撤销；
+  - 调色面板新增参数剪贴板来源状态提示，顶部工具栏新增「复制参数」「粘贴参数」快捷按钮。
+
+### v1.0
+- 首个正式版本：JPG / JPEG / PNG / NEF 多格式极速预览、EXIF 与三模式实时直方图、1–5 星评分与收藏、多文件夹联合筛选、RAW+JPG 配对联动、Adobe XMP 伴随文件导出、3 种自定义快捷分拣模式、Lightroom 风格双级 16-bit 浮点代理调色与 5 种非 AI 局部蒙版。
 
 ## 运行测试
 

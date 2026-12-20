@@ -67,8 +67,10 @@ BUILTIN_SHORTCUTS: List[ShortcutDef] = [
     ShortcutDef("toggle_before_after", "切换 原图 / 修后对比", "调色与蒙版", "\\", "", "一键对比原图与调色后效果"),
     ShortcutDef("toggle_split_compare", "切换 左右分屏对比", "调色与蒙版", "Shift+\\", "", "左右拖动分界线实时对比原图与修后"),
     ShortcutDef("toggle_mask_overlay", "显示/隐藏蒙版红色范围", "调色与蒙版", "O", "", "在画布上高亮显示当前选中蒙版的作用区域"),
-    ShortcutDef("copy_edits", "复制当前调色参数", "调色与蒙版", "Ctrl+Shift+C", "", "复制当前照片的曝光、色彩、曲线、HSL与蒙版"),
-    ShortcutDef("paste_edits", "粘贴调色参数", "调色与蒙版", "Ctrl+Shift+V", "", "将已复制的调色参数应用到当前照片"),
+    ShortcutDef("copy_edits", "一键复制当前全部调色参数", "调色与蒙版", "Ctrl+Shift+C", "", "立即复制当前照片的全部曝光、色彩、曲线、HSL、蒙版与裁剪参数"),
+    ShortcutDef("copy_edits_selective", "选择性复制调色参数...", "调色与蒙版", "Ctrl+Alt+C", "", "打开对话框勾选要复制的调整类别（如不含裁剪）"),
+    ShortcutDef("paste_edits", "粘贴调色参数到当前照片", "调色与蒙版", "Ctrl+Shift+V", "", "将已复制的调色参数应用到当前照片"),
+    ShortcutDef("batch_apply_edits", "应用参数到其他照片（批量）", "调色与蒙版", "Ctrl+Alt+V", "", "打开对话框选择多张照片一键应用调色参数"),
     ShortcutDef("export_photo", "导出修后成片", "调色与蒙版", "Ctrl+Shift+E", "", "打开全分辨率成片导出对话框"),
 ]
 

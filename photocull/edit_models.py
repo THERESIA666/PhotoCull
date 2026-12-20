@@ -269,6 +269,43 @@ class EditParams:
     def clone(self) -> "EditParams":
         return copy.deepcopy(self)
 
+    def apply_selected_from(self, source: "EditParams", categories: Dict[str, bool]) -> "EditParams":
+        """
+        Return a new EditParams starting from `self`, overwriting only the enabled categories
+        from `source`. Supports selective Copy/Paste just like Lightroom Classic.
+        """
+        out = self.clone()
+        if categories.get("wb", True):
+            out.temp = source.temp
+            out.tint = source.tint
+        if categories.get("tone", True):
+            out.exposure = source.exposure
+            out.contrast = source.contrast
+            out.highlights = source.highlights
+            out.shadows = source.shadows
+            out.whites = source.whites
+            out.blacks = source.blacks
+        if categories.get("presence", True):
+            out.clarity = source.clarity
+            out.dehaze = source.dehaze
+            out.vibrance = source.vibrance
+            out.saturation = source.saturation
+        if categories.get("detail", True):
+            out.sharpen = source.sharpen
+            out.denoise_luma = source.denoise_luma
+            out.denoise_color = source.denoise_color
+            out.vignette = source.vignette
+            out.grain = source.grain
+        if categories.get("curves", True):
+            out.curves = copy.deepcopy(source.curves)
+        if categories.get("hsl", True):
+            out.hsl = copy.deepcopy(source.hsl)
+        if categories.get("masks", True):
+            out.masks = copy.deepcopy(source.masks)
+        if categories.get("crop", True):
+            out.crop = copy.deepcopy(source.crop)
+        return out
+
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
 
@@ -346,6 +383,22 @@ class EditParams:
             ep.masks = [MaskLayer.from_dict(m) for m in data["masks"] if isinstance(m, dict)]
 
         return ep
+
+
+EDIT_CATEGORY_DEFS: List[Tuple[str, str, str]] = [
+    ("wb", "白平衡", "色温、色调"),
+    ("tone", "光影与曝光", "曝光、对比度、高光、阴影、白色/黑色色阶"),
+    ("presence", "质感与色彩", "清晰度、去雾、自然饱和度、饱和度"),
+    ("detail", "细节与效果", "锐化、明度降噪、色彩降噪、暗角、颗粒"),
+    ("curves", "色调曲线", "RGB / 红 / 绿 / 蓝 曲线"),
+    ("hsl", "HSL 分色调整", "8 色系色相、饱和度、明度"),
+    ("masks", "局部蒙版", "全部渐变/画笔/范围蒙版图层及局部调色"),
+    ("crop", "裁剪与拉直", "裁剪框、角度拉直、90°旋转与翻转"),
+]
+
+
+def default_copy_categories(include_crop: bool = True) -> Dict[str, bool]:
+    return {key: (include_crop if key == "crop" else True) for key, _, _ in EDIT_CATEGORY_DEFS}
 
 
 def builtin_presets() -> Dict[str, EditParams]:

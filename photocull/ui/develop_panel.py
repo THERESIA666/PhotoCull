@@ -182,6 +182,7 @@ class DevelopPanel(QWidget):
     before_after_toggled = pyqtSignal(bool)
     split_compare_toggled = pyqtSignal(bool)
     copy_edits_requested = pyqtSignal()
+    copy_edits_selective_requested = pyqtSignal()
     paste_edits_requested = pyqtSignal()
     batch_paste_edits_requested = pyqtSignal()
     export_requested = pyqtSignal()
@@ -223,8 +224,12 @@ class DevelopPanel(QWidget):
         action_card = QFrame()
         action_card.setObjectName("SectionCard")
         al = QVBoxLayout(action_card)
-        al.setContentsMargins(8, 8, 8, 8)
-        al.setSpacing(6)
+        al.setContentsMargins(8, 7, 8, 8)
+        al.setSpacing(5)
+
+        self._clipboard_lbl = QLabel("参数剪贴板：空（点「复制参数」可套用到其他照片）")
+        self._clipboard_lbl.setStyleSheet("color: #7d8696; font-size: 11px;")
+        al.addWidget(self._clipboard_lbl)
 
         row1 = QHBoxLayout()
         row1.setSpacing(4)
@@ -240,27 +245,34 @@ class DevelopPanel(QWidget):
         self._btn_split.setToolTip("左右拖动分屏对比 (Shift+\\)")
         self._btn_split.toggled.connect(self.split_compare_toggled.emit)
 
-        btn_copy = QPushButton("复制")
-        btn_copy.setStyleSheet("padding: 4px 6px; min-width: 0px;")
-        btn_copy.setToolTip("复制当前照片调色参数 (Ctrl+Shift+C)")
+        btn_copy = QPushButton("复制参数")
+        btn_copy.setStyleSheet("padding: 4px 5px; min-width: 0px;")
+        btn_copy.setToolTip("一键复制当前照片全部调整参数 (Ctrl+Shift+C)")
         btn_copy.clicked.connect(self.copy_edits_requested.emit)
 
-        btn_paste = QPushButton("粘贴")
-        btn_paste.setStyleSheet("padding: 4px 6px; min-width: 0px;")
-        btn_paste.setToolTip("粘贴调色参数到当前照片 (Ctrl+Shift+V)")
-        btn_paste.clicked.connect(self.paste_edits_requested.emit)
+        btn_copy_sel = QPushButton("选复制")
+        btn_copy_sel.setStyleSheet("padding: 4px 5px; min-width: 0px;")
+        btn_copy_sel.setToolTip("选择性复制部分调整项，例如不含裁剪 (Ctrl+Alt+C)")
+        btn_copy_sel.clicked.connect(self.copy_edits_selective_requested.emit)
+
+        self._btn_paste = QPushButton("粘贴参数")
+        self._btn_paste.setStyleSheet("padding: 4px 5px; min-width: 0px;")
+        self._btn_paste.setToolTip("将已复制的参数粘贴到当前照片 (Ctrl+Shift+V)")
+        self._btn_paste.setEnabled(False)
+        self._btn_paste.clicked.connect(self.paste_edits_requested.emit)
 
         row1.addWidget(self._btn_before, 1)
         row1.addWidget(self._btn_split, 1)
         row1.addWidget(btn_copy, 1)
-        row1.addWidget(btn_paste, 1)
+        row1.addWidget(btn_copy_sel, 1)
+        row1.addWidget(self._btn_paste, 1)
         al.addLayout(row1)
 
         row2 = QHBoxLayout()
         row2.setSpacing(5)
-        btn_batch_paste = QPushButton("同步筛选图")
+        btn_batch_paste = QPushButton("应用到其他照片...")
         btn_batch_paste.setStyleSheet("padding: 5px 6px; min-width: 0px;")
-        btn_batch_paste.setToolTip("将当前调色参数批量同步到当前筛选出的所有照片")
+        btn_batch_paste.setToolTip("勾选多张其他照片和参数类别，一键批量套用 (Ctrl+Alt+V)")
         btn_batch_paste.clicked.connect(self.batch_paste_edits_requested.emit)
 
         btn_reset_all = QPushButton("重置")
@@ -272,7 +284,7 @@ class DevelopPanel(QWidget):
         btn_export.setStyleSheet("padding: 5px 8px; min-width: 0px;")
         btn_export.clicked.connect(self.export_requested.emit)
 
-        row2.addWidget(btn_batch_paste, 1)
+        row2.addWidget(btn_batch_paste, 2)
         row2.addWidget(btn_reset_all, 0)
         row2.addWidget(btn_export, 1)
         al.addLayout(row2)
@@ -859,6 +871,16 @@ class DevelopPanel(QWidget):
             if m.id == self._selected_mask_id:
                 return m
         return None
+
+    def set_clipboard_status(self, source_name: Optional[str], cat_count: int = 0) -> None:
+        if source_name:
+            self._clipboard_lbl.setText(f"已复制参数：{source_name}（{cat_count} 项）")
+            self._clipboard_lbl.setStyleSheet("color: #7df5c7; font-size: 11px; font-weight: 600;")
+            self._btn_paste.setEnabled(True)
+        else:
+            self._clipboard_lbl.setText("参数剪贴板：空（点「复制参数」可套用到其他照片）")
+            self._clipboard_lbl.setStyleSheet("color: #7d8696; font-size: 11px;")
+            self._btn_paste.setEnabled(False)
 
     def set_compare_states(self, before_after: bool, split: bool) -> None:
         self._btn_before.blockSignals(True)
