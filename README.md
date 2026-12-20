@@ -6,12 +6,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v1.1-2ecc71" alt="Version v1.1"/>
+  <img src="https://img.shields.io/badge/Version-v1.1.1-2ecc71" alt="Version v1.1.1"/>
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python"/>
   <img src="https://img.shields.io/badge/GUI-PyQt6-41CD52?logo=qt&logoColor=white" alt="PyQt6"/>
   <img src="https://img.shields.io/badge/RAW-LibRaw%20(rawpy)-E67E22" alt="LibRaw"/>
   <img src="https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white" alt="Windows"/>
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"/>
+</p>
+
+<p align="center">
+  📬 <b>联系方式（反馈 / 交流 / 合作）</b>：QQ <code>1004874101</code> · 📖 <a href="docs/HANDOFF.md">开发者与 AI Agent 交接文档</a>
 </p>
 
 ---
@@ -125,6 +129,9 @@ PhotoCull/
 ├── run_photocull.bat               # Windows 双击快捷启动脚本
 ├── build_exe.bat                   # PyInstaller 一键打包独立 EXE 脚本
 ├── requirements.txt                # Python 依赖清单
+├── docs/
+│   ├── HANDOFF.md                  # 项目交接与开发指南（面向开发者 & AI Agent）
+│   └── screenshots/                # 界面实机截图
 ├── photocull/
 │   ├── config.py                   # 配置、快捷键与目标文件夹槽位持久化
 │   ├── database.py                 # SQLite 元数据/调色/预设库与 Adobe XMP 导出
@@ -153,6 +160,10 @@ PhotoCull/
 
 ## 版本更新日志
 
+### v1.1.1
+- **新增项目交接与开发文档**（[docs/HANDOFF.md](docs/HANDOFF.md)）：完整梳理架构、核心数据流、双级浮点代理性能约束、PyQt6/Windows 避坑指南、功能扩展手册及后续迭代 Backlog，方便开发者或 AI Agent 直接接手二次开发。
+- 在项目介绍文档中补充作者联系方式（QQ：`1004874101`）。
+
 ### v1.1
 - **新增「复制参数 / 选择性复制 / 粘贴参数 / 批量应用到其他照片」完整工作流**：
   - 支持在顶部工具栏、调色面板及底部胶片条/网格缩略图右键菜单中一键复制某张照片的全部调整参数（曝光、白平衡、质感、细节、色调曲线、HSL、局部蒙版、裁剪）并快速粘贴到其他照片；
@@ -168,6 +179,11 @@ PhotoCull/
 ```powershell
 python tests/test_core.py
 ```
+
+## 开发者交接与联系方式
+
+- **项目交接文档**：如果你是准备接手继续开发本项目的开发者或 AI Agent，请先阅读 [docs/HANDOFF.md](docs/HANDOFF.md)，内含架构说明、性能不变量、已踩坑记录与扩展指南。
+- **联系作者**：QQ `1004874101`（使用反馈、Bug 提交、功能建议或合作交流均欢迎联系）
 
 ## License
 
