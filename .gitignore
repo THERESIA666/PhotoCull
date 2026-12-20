@@ -13,6 +13,7 @@ data/
 # PyInstaller build artifacts (reproducible via build_exe.bat)
 build/
 dist/
+*.spec
 *.spec.bak
 
 # OS / IDE
